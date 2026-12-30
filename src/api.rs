@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -9,9 +12,10 @@ use web_sys::{
 };
 
 use crate::types::{
-    DeleteTimerResponse, PromptResponse, SessionSwitchResponse, SmartHomeActionResponse,
-    SnapshotEnvelope, TimerResponse, TrainingToggleResponse, UiSnapshot, WakeActionResponse,
-    WakeRecordResponse, WakeSamplesResponse, WsEvent,
+    AvatarSelectResponse, AvatarsResponse, DeleteTimerResponse, PromptResponse,
+    SessionSwitchResponse, SmartHomeActionResponse, SnapshotEnvelope, TimerResponse,
+    TrainingToggleResponse, UiSnapshot, WakeActionResponse, WakeRecordResponse,
+    WakeSamplesResponse, WsEvent,
 };
 
 const API_BASE_KEY: &str = "deckApiBase";
@@ -257,6 +261,30 @@ pub async fn toggle_training(base: &str, enabled: bool) -> Result<TrainingToggle
     request_json("POST", &url, Some(&body)).await
 }
 
+pub async fn get_avatars(base: &str) -> Result<AvatarsResponse, String> {
+    let url = full_url(base, "/api/avatars");
+    request_json::<AvatarsResponse, ()>("GET", &url, None).await
+}
+
+pub async fn select_avatar(base: &str, id: &str) -> Result<AvatarSelectResponse, String> {
+    let url = full_url(base, "/api/avatar/select");
+    let body = json!({ "id": id });
+    request_json("POST", &url, Some(&body)).await
+}
+
+pub async fn set_avatar_emotion(base: &str, emotion: &str) -> Result<serde_json::Value, String> {
+    let url = full_url(base, "/api/avatar/emotion");
+    let body = json!({ "emotion": emotion });
+    request_json("POST", &url, Some(&body)).await
+}
+
+struct WsClosures {
+    _onopen: Closure<dyn FnMut()>,
+    _onmessage: Closure<dyn FnMut(MessageEvent)>,
+    _onerror: Closure<dyn FnMut()>,
+    _onclose: Option<Closure<dyn FnMut()>>,
+}
+
 pub fn connect_ws<F, S>(api_base: String, on_event: F, on_status: S)
 where
     F: Fn(WsEvent) + Clone + 'static,
@@ -274,7 +302,6 @@ where
         on_status_open(true);
     }) as Box<dyn FnMut()>);
     ws.set_onopen(Some(onopen.as_ref().unchecked_ref()));
-    onopen.forget();
 
     let on_event_msg = on_event.clone();
     let onmessage = Closure::wrap(Box::new(move |evt: MessageEvent| {
@@ -285,28 +312,42 @@ where
         }
     }) as Box<dyn FnMut(MessageEvent)>);
     ws.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
-    onmessage.forget();
 
     let on_status_err = on_status.clone();
     let onerror = Closure::wrap(Box::new(move || {
         on_status_err(false);
     }) as Box<dyn FnMut()>);
     ws.set_onerror(Some(onerror.as_ref().unchecked_ref()));
-    onerror.forget();
 
+    let closures = Rc::new(RefCell::new(Some(WsClosures {
+        _onopen: onopen,
+        _onmessage: onmessage,
+        _onerror: onerror,
+        _onclose: None,
+    })));
+
+    let ws_close = ws.clone();
+    let closures_close = Rc::clone(&closures);
     let api_base_close = api_base.clone();
     let on_event_close = on_event.clone();
     let on_status_close = on_status.clone();
-    let onclose = Closure::wrap(Box::new(move || {
+    let onclose = Closure::once(move || {
+        ws_close.set_onopen(None);
+        ws_close.set_onmessage(None);
+        ws_close.set_onerror(None);
+        ws_close.set_onclose(None);
+        // Drop all closures (including `onclose`) on the next microtask so we
+        // don't drop the currently executing `Closure` re-entrantly.
+        spawn_local(async move {
+            let _ = closures_close.borrow_mut().take();
+        });
         on_status_close(false);
-        schedule_reconnect(
-            api_base_close.clone(),
-            on_event_close.clone(),
-            on_status_close.clone(),
-        );
-    }) as Box<dyn FnMut()>);
+        schedule_reconnect(api_base_close, on_event_close, on_status_close);
+    });
     ws.set_onclose(Some(onclose.as_ref().unchecked_ref()));
-    onclose.forget();
+    if let Some(holder) = closures.borrow_mut().as_mut() {
+        holder._onclose = Some(onclose);
+    };
 }
 
 fn schedule_reconnect<F, S>(api_base: String, on_event: F, on_status: S)

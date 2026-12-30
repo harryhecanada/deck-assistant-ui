@@ -1,4 +1,5 @@
 mod api;
+mod avatar;
 mod types;
 
 use js_sys::Date;
@@ -8,7 +9,89 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 
+use crate::avatar::AvatarStage;
 use crate::types::{SmartEntity, Timer, TimerStatus, UiSnapshot, WakeSamplesResponse, WsEvent};
+
+const THEME_MODE_KEY: &str = "deckThemeMode";
+const EMOTION_PREVIEWS: [&str; 8] = [
+    "neutral",
+    "happy",
+    "curious",
+    "surprised",
+    "sad",
+    "thinking",
+    "working",
+    "excited",
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ThemeMode {
+    Auto,
+    Night,
+    Day,
+}
+
+impl ThemeMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Night => "night",
+            Self::Day => "day",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto",
+            Self::Night => "Night",
+            Self::Day => "Day",
+        }
+    }
+
+    fn from_saved(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "night" | "dark" => Self::Night,
+            "day" | "light" => Self::Day,
+            _ => Self::Auto,
+        }
+    }
+}
+
+fn load_theme_mode() -> ThemeMode {
+    web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item(THEME_MODE_KEY).ok().flatten())
+        .map(|v| ThemeMode::from_saved(&v))
+        .unwrap_or(ThemeMode::Auto)
+}
+
+fn save_theme_mode(mode: ThemeMode) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = storage.set_item(THEME_MODE_KEY, mode.as_str());
+    }
+}
+
+fn resolve_theme(mode: ThemeMode, suggested: Option<&str>) -> &'static str {
+    match mode {
+        ThemeMode::Day => "day",
+        ThemeMode::Night => "night",
+        ThemeMode::Auto => {
+            if let Some(raw) = suggested {
+                match raw.trim().to_ascii_lowercase().as_str() {
+                    "day" | "light" => return "day",
+                    "night" | "dark" => return "night",
+                    _ => {}
+                }
+            }
+            let hour = Date::new_0().get_hours();
+            if (6..18).contains(&hour) {
+                "day"
+            } else {
+                "night"
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -181,6 +264,11 @@ fn App() -> impl IntoView {
     let (wake_samples, set_wake_samples) = signal(WakeSamplesResponse::default());
     let (wake_busy, set_wake_busy) = signal(false);
     let (training_busy, set_training_busy) = signal(false);
+    let (avatars, set_avatars) = signal(avatar::builtin_avatars());
+    let (active_avatar_id, set_active_avatar_id) =
+        signal(avatar::load_saved_avatar_id().unwrap_or_else(|| "orb".to_string()));
+    let (avatar_busy, set_avatar_busy) = signal(false);
+    let (theme_mode, set_theme_mode) = signal(load_theme_mode());
 
     // Home view state
     let (domain_filter, set_domain_filter) = signal(DomainFilter::All);
@@ -194,9 +282,19 @@ fn App() -> impl IntoView {
     let (prompt_input, set_prompt_input) = signal(String::new());
     let (prompt_busy, set_prompt_busy) = signal(false);
 
-    // Apply night-mode class on <body>
+    let resolved_theme = Memo::new(move |_| {
+        // Depend on clock so Auto mode updates when the hour crosses 06:00 or 18:00.
+        let _ = clock.get();
+        let snap = snapshot.get();
+        resolve_theme(theme_mode.get(), snap.suggested_theme.as_deref())
+    });
+
+    let night_mode = Memo::new(move |_| snapshot.get().device.night_mode);
+
+    // Apply night-mode class and data-theme on <body>
     Effect::new(move |_| {
-        let night = snapshot.get().device.night_mode;
+        let night = night_mode.get();
+        let theme = resolved_theme.get();
         if let Some(body) = web_sys::window()
             .and_then(|w| w.document())
             .and_then(|d| d.body())
@@ -207,6 +305,7 @@ fn App() -> impl IntoView {
             } else {
                 let _ = cl.remove_1("night-mode");
             }
+            let _ = body.set_attribute("data-theme", theme);
         }
     });
 
@@ -231,6 +330,12 @@ fn App() -> impl IntoView {
         spawn_local(async move {
             match api::get_snapshot(&base_snap).await {
                 Ok(snap) => {
+                    if !snap.active_avatar.is_empty()
+                        && active_avatar_id.get_untracked() != snap.active_avatar
+                    {
+                        avatar::save_avatar_id(&snap.active_avatar);
+                        set_active_avatar_id.set(snap.active_avatar.clone());
+                    }
                     let ring = snap
                         .timers
                         .iter()
@@ -240,6 +345,22 @@ fn App() -> impl IntoView {
                     set_snapshot.set(snap);
                 }
                 Err(e) => show_toast(set_toast, format!("Snapshot failed: {e}")),
+            }
+        });
+
+        // Initial avatars list (falls back silently to built-ins if endpoint isn't available yet)
+        let base_avatars = base.clone();
+        spawn_local(async move {
+            if let Ok(resp) = api::get_avatars(&base_avatars).await {
+                if !resp.avatars.is_empty() {
+                    set_avatars.set(resp.avatars);
+                }
+                if !resp.active_id.is_empty()
+                    && active_avatar_id.get_untracked() != resp.active_id
+                {
+                    avatar::save_avatar_id(&resp.active_id);
+                    set_active_avatar_id.set(resp.active_id);
+                }
             }
         });
 
@@ -257,6 +378,12 @@ fn App() -> impl IntoView {
             base_ws,
             move |evt| match evt {
                 WsEvent::Snapshot { snapshot: snap } => {
+                    if !snap.active_avatar.is_empty()
+                        && active_avatar_id.get_untracked() != snap.active_avatar
+                    {
+                        avatar::save_avatar_id(&snap.active_avatar);
+                        set_active_avatar_id.set(snap.active_avatar.clone());
+                    }
                     let ring = snap
                         .timers
                         .iter()
@@ -270,6 +397,7 @@ fn App() -> impl IntoView {
                     audio_level,
                     assistant_state,
                     watchdog_health,
+                    avatar_emotion,
                 } => {
                     set_snapshot.update(|s| {
                         s.audio_rms_db = audio_rms_db;
@@ -279,6 +407,11 @@ fn App() -> impl IntoView {
                         }
                         if !watchdog_health.is_empty() {
                             s.watchdog_health = watchdog_health;
+                        }
+                        if let Some(em) = avatar_emotion {
+                            if !em.is_empty() {
+                                s.avatar_emotion = em;
+                            }
                         }
                     });
                 }
@@ -473,6 +606,50 @@ fn App() -> impl IntoView {
         });
     };
 
+    let choose_avatar = move |id: String| {
+        if avatar_busy.get() {
+            return;
+        }
+        avatar::save_avatar_id(&id);
+        set_active_avatar_id.set(id.clone());
+        set_snapshot.update(|s| s.active_avatar = id.clone());
+        set_avatar_busy.set(true);
+        let base = api_base.get_value();
+        spawn_local(async move {
+            match api::select_avatar(&base, &id).await {
+                Ok(resp) => {
+                    let chosen = if resp.active_id.is_empty() {
+                        id.clone()
+                    } else {
+                        resp.active_id
+                    };
+                    avatar::save_avatar_id(&chosen);
+                    set_active_avatar_id.set(chosen);
+                    set_snapshot.set(resp.snapshot);
+                }
+                Err(e) => {
+                    show_toast(set_toast, format!("Avatar saved locally ({e})"));
+                }
+            }
+            set_avatar_busy.set(false);
+        });
+    };
+
+    let choose_emotion = move |emotion: &'static str| {
+        set_snapshot.update(|s| s.avatar_emotion = emotion.to_string());
+        let base = api_base.get_value();
+        spawn_local(async move {
+            if let Err(e) = api::set_avatar_emotion(&base, emotion).await {
+                show_toast(set_toast, format!("Emotion preview local ({e})"));
+            }
+        });
+    };
+
+    let assistant_state_sig = Signal::derive(move || snapshot.get().assistant_state);
+    let avatar_emotion_sig = Signal::derive(move || snapshot.get().avatar_emotion);
+    let audio_level_sig = Signal::derive(move || snapshot.get().audio_level);
+    let audio_rms_db_sig = Signal::derive(move || snapshot.get().audio_rms_db);
+
     // Derived values
     let mic_pct = move || {
         let s = snapshot.get();
@@ -521,14 +698,27 @@ fn App() -> impl IntoView {
     };
 
     view! {
-        <div class="app">
+        <div class="app" data-theme=move || resolved_theme.get()>
             <main class="main">
                 {move || match active_tab.get() {
                     Tab::Ambient => view! {
                         <section class="ambient-shell">
                             <div class="ambient-clock-zone">
-                                <div class="hero-clock">{move || clock.get().0}</div>
-                                <div class="hero-date">{move || clock.get().1}</div>
+                                <div class="ambient-hero-row">
+                                    <div class="ambient-hero-text">
+                                        <div class="hero-clock">{move || clock.get().0}</div>
+                                        <div class="hero-date">{move || clock.get().1}</div>
+                                    </div>
+                                    <AvatarStage
+                                        avatars=avatars.into()
+                                        active_id=active_avatar_id.into()
+                                        assistant_state=assistant_state_sig
+                                        emotion=avatar_emotion_sig
+                                        audio_level=audio_level_sig
+                                        audio_rms_db=audio_rms_db_sig
+                                        api_base=api_base.get_value()
+                                    />
+                                </div>
                                 <div class="ambient-mic-box">
                                     <div class="ambient-mic-label">
                                         <span>"Mic Level"</span>
@@ -574,7 +764,7 @@ fn App() -> impl IntoView {
                                     }
                                     None => view! {
                                         <div class="card weather-hero">
-                                            <div class="weather-cond">"Deck Assistant"</div>
+                                            <div class="weather-cond">"Assistant"</div>
                                             <div class="weather-sub">
                                                 {move || format!(
                                                     "{} entities · {}",
@@ -949,24 +1139,38 @@ fn App() -> impl IntoView {
 
                             <div class="side-stack">
                                 <div class="card mic-card">
-                                    <button class="primary wake-hero-btn" on:click=trigger_wake>
-                                        {move || {
-                                            if snapshot.get().assistant_state == "listening" {
-                                                "Stop Listening"
-                                            } else {
-                                                "Wake Assistant"
-                                            }
-                                        }}
-                                    </button>
-                                    <div class="ambient-mic-label">
-                                        <span>"Live Mic Meter"</span>
-                                        <span>{move || format!("{:.0} dB", snapshot.get().audio_rms_db)}</span>
-                                    </div>
-                                    <div class="rms-bar">
-                                        <span
-                                            class="rms-fill"
-                                            style=move || format!("width: {:.1}%;", mic_pct())
-                                        ></span>
+                                    <div class="assistant-avatar-row">
+                                        <AvatarStage
+                                            avatars=avatars.into()
+                                            active_id=active_avatar_id.into()
+                                            assistant_state=assistant_state_sig
+                                            emotion=avatar_emotion_sig
+                                            audio_level=audio_level_sig
+                                            audio_rms_db=audio_rms_db_sig
+                                            api_base=api_base.get_value()
+                                            compact=true
+                                        />
+                                        <div class="assistant-avatar-controls">
+                                            <button class="primary wake-hero-btn" on:click=trigger_wake>
+                                                {move || {
+                                                    if snapshot.get().assistant_state == "listening" {
+                                                        "Stop Listening"
+                                                    } else {
+                                                        "Wake Assistant"
+                                                    }
+                                                }}
+                                            </button>
+                                            <div class="ambient-mic-label">
+                                                <span>"Live Mic Meter"</span>
+                                                <span>{move || format!("{:.0} dB", snapshot.get().audio_rms_db)}</span>
+                                            </div>
+                                            <div class="rms-bar">
+                                                <span
+                                                    class="rms-fill"
+                                                    style=move || format!("width: {:.1}%;", mic_pct())
+                                                ></span>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -1046,6 +1250,32 @@ fn App() -> impl IntoView {
                                                 }
                                             }}
                                         </button>
+                                    </div>
+                                </div>
+                                <div class="emotion-preview-row">
+                                    <span class="emotion-preview-label">"Emotion Preview"</span>
+                                    <div class="emotion-pills">
+                                        {EMOTION_PREVIEWS
+                                            .into_iter()
+                                            .map(|em| {
+                                                view! {
+                                                    <button
+                                                        class=move || {
+                                                            let cur = snapshot.get().avatar_emotion;
+                                                            let cur_norm = if cur.is_empty() { "neutral" } else { cur.as_str() };
+                                                            if cur_norm.eq_ignore_ascii_case(em) {
+                                                                "emotion-pill active"
+                                                            } else {
+                                                                "emotion-pill"
+                                                            }
+                                                        }
+                                                        on:click=move |_| choose_emotion(em)
+                                                    >
+                                                        {em}
+                                                    </button>
+                                                }
+                                            })
+                                            .collect_view()}
                                     </div>
                                 </div>
                             </div>
@@ -1154,13 +1384,39 @@ fn App() -> impl IntoView {
                                             spawn_local(async move {
                                                 match api::set_dnd(&base, None, Some(next)).await {
                                                     Ok(env) => set_snapshot.set(env.snapshot),
-                                                    Err(e) => show_toast(set_toast, format!("Night error: {e}")),
+                                                    Err(e) => show_toast(set_toast, format!("Dim error: {e}")),
                                                 }
                                             });
                                         }
                                     >
-                                        {move || if snapshot.get().device.night_mode { "Night On" } else { "Night Off" }}
+                                        {move || if snapshot.get().device.night_mode { "Dim On" } else { "Dim Off" }}
                                     </button>
+                                </div>
+                                <div class="theme-block">
+                                    <div class="ctrl-row">
+                                        <span>"Theme"</span>
+                                        <span class="theme-resolved-label">
+                                            {move || if resolved_theme.get() == "day" { "Day" } else { "Night" }}
+                                        </span>
+                                    </div>
+                                    <div class="toggle-grid">
+                                        {[ThemeMode::Auto, ThemeMode::Night, ThemeMode::Day]
+                                            .into_iter()
+                                            .map(|mode| {
+                                                view! {
+                                                    <button
+                                                        class=move || if theme_mode.get() == mode { "active" } else { "" }
+                                                        on:click=move |_| {
+                                                            save_theme_mode(mode);
+                                                            set_theme_mode.set(mode);
+                                                        }
+                                                    >
+                                                        {mode.label()}
+                                                    </button>
+                                                }
+                                            })
+                                            .collect_view()}
+                                    </div>
                                 </div>
                             </div>
 
@@ -1185,6 +1441,12 @@ fn App() -> impl IntoView {
                                     <span class="status-k">"Daemon Uptime"</span>
                                     <span class="status-v">{move || format_uptime(snapshot.get().uptime_secs)}</span>
                                 </div>
+                                {move || snapshot.get().ambient_lux.map(|lux| view! {
+                                    <div class="status-kv">
+                                        <span class="status-k">"Ambient Light"</span>
+                                        <span class="status-v">{format!("{lux:.0} lx")}</span>
+                                    </div>
+                                })}
 
                                 <div class="exit-grid">
                                     <button class="primary" on:click=move |_| switch_session("gamescope")>
@@ -1193,6 +1455,91 @@ fn App() -> impl IntoView {
                                     <button on:click=move |_| switch_session("plasma")>
                                         "Desktop"
                                     </button>
+                                </div>
+                            </div>
+
+                            <div class="card settings-card avatar-picker-card">
+                                <div class="avatar-picker-head">
+                                    <h2 class="card-heading">"Avatar"</h2>
+                                    <span class="avatar-picker-sub">
+                                        {move || {
+                                            let cur = active_avatar_id.get();
+                                            let name = avatars
+                                                .get()
+                                                .into_iter()
+                                                .find(|a| a.id == cur)
+                                                .map(|a| a.name)
+                                                .unwrap_or(cur);
+                                            format!("Active: {name}")
+                                        }}
+                                    </span>
+                                </div>
+                                <div class="avatar-picker-grid">
+                                    {move || {
+                                        let list = avatars.get();
+                                        let cur_id = active_avatar_id.get();
+                                        list.into_iter()
+                                            .map(|av| {
+                                                let is_active = av.id == cur_id;
+                                                let id_click = av.id.clone();
+                                                let kind_label = if av.kind.is_empty() {
+                                                    "orb".to_string()
+                                                } else {
+                                                    av.kind.clone()
+                                                };
+                                                let tag_label = if av.builtin {
+                                                    format!("{kind_label} · built-in")
+                                                } else {
+                                                    kind_label
+                                                };
+                                                view! {
+                                                    <button
+                                                        class=if is_active {
+                                                            "avatar-choice active"
+                                                        } else {
+                                                            "avatar-choice"
+                                                        }
+                                                        disabled=move || avatar_busy.get()
+                                                        on:click=move |_| choose_avatar(id_click.clone())
+                                                    >
+                                                        <div class="avatar-choice-top">
+                                                            <span class="avatar-choice-name">{av.name}</span>
+                                                            <span class="avatar-choice-kind">{tag_label}</span>
+                                                        </div>
+                                                        {(!av.description.is_empty()).then(|| view! {
+                                                            <span class="avatar-choice-desc">{av.description}</span>
+                                                        })}
+                                                    </button>
+                                                }
+                                            })
+                                            .collect_view()
+                                    }}
+                                </div>
+                                <div class="emotion-preview-row">
+                                    <span class="emotion-preview-label">"Emotion Preview"</span>
+                                    <div class="emotion-pills">
+                                        {EMOTION_PREVIEWS
+                                            .into_iter()
+                                            .map(|em| {
+                                                view! {
+                                                    <button
+                                                        class=move || {
+                                                            let cur = snapshot.get().avatar_emotion;
+                                                            let cur_norm = if cur.is_empty() { "neutral" } else { cur.as_str() };
+                                                            if cur_norm.eq_ignore_ascii_case(em) {
+                                                                "emotion-pill active"
+                                                            } else {
+                                                                "emotion-pill"
+                                                            }
+                                                        }
+                                                        on:click=move |_| choose_emotion(em)
+                                                    >
+                                                        {em}
+                                                    </button>
+                                                }
+                                            })
+                                            .collect_view()}
+                                    </div>
                                 </div>
                             </div>
                         </section>

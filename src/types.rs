@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -125,6 +127,44 @@ pub struct TrainingStatus {
     pub inbox_dir: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AvatarLayers {
+    pub idle: Option<String>,
+    pub listening: Option<String>,
+    pub speaking: Option<String>,
+    pub working: Option<String>,
+    #[serde(default)]
+    pub emotions: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AvatarInfo {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub builtin: bool,
+    pub entry: Option<String>,
+    pub fps_cap: u32,
+    pub description: String,
+    pub layers: Option<AvatarLayers>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AvatarsResponse {
+    pub active_id: String,
+    pub avatars: Vec<AvatarInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AvatarSelectResponse {
+    pub active_id: String,
+    pub snapshot: UiSnapshot,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiSnapshot {
@@ -145,6 +185,12 @@ pub struct UiSnapshot {
     pub ha_url: Option<String>,
     pub media_ducked: bool,
     pub training: TrainingStatus,
+    pub active_avatar: String,
+    pub avatar_emotion: String,
+    #[serde(default)]
+    pub ambient_lux: Option<f32>,
+    #[serde(default)]
+    pub suggested_theme: Option<String>,
 }
 
 impl Default for UiSnapshot {
@@ -167,6 +213,10 @@ impl Default for UiSnapshot {
             ha_url: None,
             media_ducked: false,
             training: TrainingStatus::default(),
+            active_avatar: "orb".to_string(),
+            avatar_emotion: "neutral".to_string(),
+            ambient_lux: None,
+            suggested_theme: None,
         }
     }
 }
@@ -207,6 +257,8 @@ pub enum WsEvent {
         assistant_state: String,
         #[serde(default)]
         watchdog_health: String,
+        #[serde(default)]
+        avatar_emotion: Option<String>,
     },
     HarnessDelta {
         #[serde(default)]
