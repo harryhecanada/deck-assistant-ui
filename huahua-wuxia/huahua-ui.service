@@ -1,0 +1,14 @@
+[Unit]
+Description=Huahua Wuxia UI bridge (pure stdlib HTTP/WS -> live backend + SSE)
+PartOf=deck-assistant-session.target
+After=deck-assistant-voice.service deck-tts-server.service
+Wants=deck-assistant-voice.service deck-tts-server.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u %h/.local/share/deck-assistant/huahua-ui-bridge.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=deck-assistant-session.target

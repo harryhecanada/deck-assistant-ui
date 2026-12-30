@@ -1,0 +1,689 @@
+@font-face {
+  font-family: "MaShanZheng";
+  src: url("/static/fonts/MaShanZheng-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "ZCOOLXiaoWei";
+  src: url("/static/fonts/ZCOOLXiaoWei-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg-top: #f5efe2;
+  --bg-mid: #ede3cf;
+  --bg-bot: #e3d6bc;
+  --ink-primary: #1a1815;
+  --ink-secondary: #4a453c;
+  --ink-muted: #70685b;
+  --card-bg: rgba(250, 246, 236, 0.72);
+  --card-border: rgba(45, 39, 31, 0.22);
+  --frame-border: rgba(45, 39, 31, 0.28);
+  --cinnabar: #b83227;
+  --cinnabar-soft: rgba(184, 50, 39, 0.14);
+  --jade: #28675f;
+  --jade-glow: rgba(40, 103, 95, 0.35);
+  --gold-accent: #9c742b;
+  --scroll-bg: rgba(246, 239, 224, 0.88);
+  --shadow-ink: 0 10px 28px rgba(34, 28, 19, 0.09);
+}
+
+body[data-mode="night"] {
+  --bg-top: #0d1215;
+  --bg-mid: #131a1f;
+  --bg-bot: #0a0e11;
+  --ink-primary: #e6dfd0;
+  --ink-secondary: #b7b0a0;
+  --ink-muted: #868277;
+  --card-bg: rgba(22, 30, 36, 0.72);
+  --card-border: rgba(214, 203, 180, 0.18);
+  --frame-border: rgba(214, 203, 180, 0.22);
+  --cinnabar: #c94b3e;
+  --cinnabar-soft: rgba(201, 75, 62, 0.22);
+  --jade: #5ab6a8;
+  --jade-glow: rgba(90, 182, 168, 0.4);
+  --gold-accent: #d1a95c;
+  --scroll-bg: rgba(16, 22, 27, 0.88);
+  --shadow-ink: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+html, body {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  font-family: "ZCOOLXiaoWei", "Noto Serif CJK SC", "Noto Sans CJK SC", serif;
+  color: var(--ink-primary);
+  background: var(--bg-mid);
+  cursor: none;
+  transition: color 0.8s ease, background 0.8s ease;
+}
+
+.svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.paper-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse at 22% 18%, rgba(255, 252, 242, 0.55) 0%, transparent 56%),
+    radial-gradient(ellipse at 82% 85%, rgba(168, 146, 108, 0.22) 0%, transparent 60%),
+    linear-gradient(165deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
+  transition: background 0.9s ease;
+}
+
+body[data-mode="night"] .paper-layer {
+  background:
+    radial-gradient(ellipse at 24% 20%, rgba(72, 128, 122, 0.14) 0%, transparent 52%),
+    radial-gradient(ellipse at 78% 82%, rgba(184, 50, 39, 0.08) 0%, transparent 55%),
+    linear-gradient(165deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
+}
+
+.paper-grain {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  filter: url(#xuan-grain);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+body[data-mode="night"] .paper-grain {
+  opacity: 0.16;
+}
+
+#wuxia-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.ink-branch {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 430px;
+  height: 225px;
+  z-index: 3;
+  color: var(--ink-primary);
+  pointer-events: none;
+}
+
+.plum-blossom {
+  fill: var(--cinnabar);
+  opacity: 0.72;
+}
+
+/* Outer Scroll Frame */
+.scroll-frame {
+  position: relative;
+  z-index: 5;
+  width: calc(100vw - 32px);
+  height: calc(100vh - 28px);
+  margin: 14px 16px;
+  padding: 18px 26px 16px;
+  border: 2px solid var(--frame-border);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 5px transparent, inset 0 0 0 6px rgba(130, 114, 88, 0.16);
+  display: grid;
+  grid-template-rows: 92px 1fr 122px;
+  gap: 14px;
+}
+
+/* Top Bar */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1.5px solid var(--card-border);
+  padding-bottom: 10px;
+}
+
+.brand-cluster {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.calligraphy-title {
+  font-family: "MaShanZheng", "Noto Serif CJK SC", serif;
+  font-size: 74px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 6px;
+  color: var(--ink-primary);
+  text-shadow: 2px 3px 10px rgba(0, 0, 0, 0.08);
+}
+
+.cinnabar-seal {
+  width: 52px;
+  height: 52px;
+  border: 2.5px solid var(--cinnabar);
+  border-radius: 5px;
+  background: var(--cinnabar);
+  color: #f8f2e4;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  place-items: center;
+  font-family: "MaShanZheng", "Noto Serif CJK SC", serif;
+  font-size: 20px;
+  line-height: 1;
+  padding: 2px;
+  transform: rotate(-3deg);
+  box-shadow: 0 2px 8px rgba(184, 50, 39, 0.35), inset 0 0 0 1.5px rgba(248, 242, 228, 0.35);
+}
+
+.brand-tagline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 6px;
+}
+
+.tagline-main {
+  font-size: 22px;
+  letter-spacing: 4px;
+  color: var(--ink-primary);
+}
+
+.tagline-sub {
+  font-size: 16px;
+  color: var(--ink-muted);
+  letter-spacing: 1px;
+}
+
+.status-seals {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.seal-pill {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--card-border);
+  background: var(--card-bg);
+  font-size: 18px;
+  letter-spacing: 1.5px;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  backdrop-filter: blur(4px);
+}
+
+.pill-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--jade);
+  box-shadow: 0 0 8px var(--jade-glow);
+}
+
+body[data-voice="listening"] .voice-pill,
+body[data-voice="awake"] .voice-pill {
+  border-color: var(--cinnabar);
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar);
+}
+
+body[data-voice="listening"] .pill-dot,
+body[data-voice="awake"] .pill-dot {
+  background: var(--cinnabar);
+  box-shadow: 0 0 12px var(--cinnabar);
+  animation: pulse-dot 0.9s infinite ease-in-out;
+}
+
+body[data-voice="thinking"] .pill-dot,
+body[data-voice="speaking"] .pill-dot {
+  background: var(--gold-accent);
+  box-shadow: 0 0 12px var(--gold-accent);
+  animation: pulse-dot 1.1s infinite ease-in-out;
+}
+
+.net-pill.offline {
+  border-color: var(--cinnabar);
+  color: var(--cinnabar);
+}
+
+@keyframes pulse-dot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.45); opacity: 0.55; }
+}
+
+/* Main Stage */
+.main-stage {
+  display: grid;
+  grid-template-columns: 1.02fr 1.08fr;
+  gap: 24px;
+  align-items: stretch;
+  min-height: 0;
+}
+
+/* Left Hero Column */
+.hero-column {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 10px 6px 6px;
+}
+
+.clock-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.clock-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.clock-hm {
+  font-family: "Noto Serif CJK SC", "ZCOOLXiaoWei", serif;
+  font-size: 138px;
+  font-weight: 700;
+  line-height: 0.96;
+  letter-spacing: -2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.clock-sec {
+  font-size: 40px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cinnabar);
+  font-weight: 600;
+}
+
+.date-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 28px;
+  letter-spacing: 2px;
+  color: var(--ink-secondary);
+}
+
+.dot-sep {
+  opacity: 0.45;
+}
+
+.shichen-seal {
+  display: inline-block;
+  padding: 2px 12px;
+  border: 2px solid var(--cinnabar);
+  color: var(--cinnabar);
+  border-radius: 4px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  background: var(--cinnabar-soft);
+}
+
+/* Sword-Qi Voice Emblem Card */
+.sword-emblem-card {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 18px 22px;
+  background: var(--card-bg);
+  border: 1.5px solid var(--card-border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-ink);
+  backdrop-filter: blur(5px);
+}
+
+.emblem-ring {
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  border: 2.5px solid var(--jade);
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex-shrink: 0;
+  box-shadow: 0 0 18px var(--jade-glow);
+  transition: border-color 0.35s ease, box-shadow 0.35s ease, transform 0.2s ease;
+}
+
+.emblem-ring::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--card-border);
+  animation: slow-spin 18s linear infinite;
+}
+
+body[data-voice="listening"] .emblem-ring,
+body[data-voice="awake"] .emblem-ring {
+  border-color: var(--cinnabar);
+  box-shadow: 0 0 28px rgba(184, 50, 39, 0.55);
+}
+
+body[data-voice="listening"] .emblem-ring::before,
+body[data-voice="speaking"] .emblem-ring::before {
+  animation-duration: 4s;
+  border-color: var(--cinnabar);
+}
+
+@keyframes slow-spin {
+  to { transform: rotate(360deg); }
+}
+
+.emblem-inner {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--cinnabar);
+  color: #faf4e6;
+  display: grid;
+  place-items: center;
+  font-family: "MaShanZheng", serif;
+  font-size: 38px;
+  box-shadow: inset 0 0 0 2px rgba(255, 248, 232, 0.32);
+}
+
+.emblem-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.emblem-title {
+  font-size: 27px;
+  letter-spacing: 2px;
+  color: var(--ink-primary);
+}
+
+.emblem-hints {
+  font-size: 18px;
+  color: var(--ink-muted);
+  letter-spacing: 1.5px;
+}
+
+/* Right Cards Column */
+.cards-column {
+  display: grid;
+  grid-template-rows: 1.05fr 1.05fr 0.95fr;
+  gap: 14px;
+  min-height: 0;
+}
+
+.ink-card {
+  background: var(--card-bg);
+  border: 1.5px solid var(--card-border);
+  border-radius: 10px;
+  padding: 14px 20px;
+  box-shadow: var(--shadow-ink);
+  backdrop-filter: blur(5px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+}
+
+.ink-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 4px;
+  border-radius: 0 3px 3px 0;
+  background: var(--cinnabar);
+  opacity: 0.78;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-head.compact {
+  margin-bottom: 4px;
+}
+
+.card-title {
+  font-size: 21px;
+  letter-spacing: 3px;
+  color: var(--ink-secondary);
+}
+
+.card-tag {
+  font-size: 16px;
+  padding: 2px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--card-border);
+  color: var(--ink-muted);
+}
+
+/* Weather Card */
+.weather-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.weather-temp-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.weather-temp {
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 62px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-primary);
+}
+
+.weather-cond {
+  font-size: 28px;
+  color: var(--jade);
+  letter-spacing: 2px;
+}
+
+.weather-details {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.detail-item {
+  font-size: 19px;
+  color: var(--ink-secondary);
+}
+
+.detail-item strong {
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.detail-sub {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+/* System Status Card */
+.system-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.25fr;
+  gap: 14px;
+  align-items: center;
+}
+
+.metric-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metric-label {
+  font-size: 15px;
+  color: var(--ink-muted);
+  letter-spacing: 1px;
+}
+
+.metric-value {
+  font-family: "Noto Serif CJK SC", serif;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.metric-value.wifi-val {
+  font-size: 25px;
+  padding-top: 6px;
+}
+
+.metric-sub {
+  font-size: 15px;
+  color: var(--ink-secondary);
+}
+
+/* Music + Smart Home Split Card */
+.hub-split {
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  gap: 16px;
+  height: 100%;
+  align-items: center;
+}
+
+.hub-divider {
+  height: 78%;
+  background: var(--card-border);
+}
+
+.hub-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mini-seal {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  border: 1.5px solid var(--cinnabar);
+  color: var(--cinnabar);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.mini-seal.active {
+  background: var(--cinnabar);
+  color: #faf4e6;
+}
+
+.hub-main-text {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hub-sub-text {
+  font-size: 15px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Bottom Subtitle Scroll Bar */
+.subtitle-scroll {
+  background: var(--scroll-bg);
+  border: 1.5px solid var(--card-border);
+  border-left: 6px solid var(--cinnabar);
+  border-right: 6px solid var(--cinnabar);
+  border-radius: 8px;
+  padding: 12px 22px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  box-shadow: var(--shadow-ink);
+  backdrop-filter: blur(6px);
+}
+
+.scroll-seal {
+  width: 48px;
+  height: 76px;
+  border: 2px solid var(--cinnabar);
+  border-radius: 5px;
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar);
+  writing-mode: vertical-rl;
+  display: grid;
+  place-items: center;
+  font-family: "MaShanZheng", serif;
+  font-size: 26px;
+  letter-spacing: 4px;
+  flex-shrink: 0;
+}
+
+.subtitle-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+
+.subtitle-user {
+  font-size: 21px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 26px;
+}
+
+.subtitle-reply {
+  font-family: "Noto Serif CJK SC", "ZCOOLXiaoWei", serif;
+  font-size: 31px;
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--ink-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

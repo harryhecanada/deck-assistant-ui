@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>花花 · 武侠灵枢中枢</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='10' fill='%23b83227'/><text x='32' y='44' font-size='34' text-anchor='middle' fill='%23faf4e6'>花</text></svg>" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body data-mode="day" data-voice="idle">
+  <!-- SVG Filters for Xuan Paper Grain & Ink Edges (100% Local Offline) -->
+  <svg class="svg-defs" aria-hidden="true">
+    <defs>
+      <filter id="xuan-grain" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch" result="noise" />
+        <feColorMatrix type="matrix" values="
+          0.18 0 0 0 0.78
+          0 0.16 0 0 0.73
+          0 0.12 0 0 0.62
+          0 0 0 0.08 0" in="noise" result="coloredNoise" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Layered Xuan Paper Texture -->
+  <div class="paper-layer"></div>
+  <div class="paper-grain"></div>
+
+  <!-- Live Ink-Wash Landscape & Sword-Qi Luminous Streams Canvas -->
+  <canvas id="wuxia-canvas"></canvas>
+
+  <!-- Decorative Ink Pine Branch Silhouette (Top-Right) -->
+  <svg class="ink-branch" viewBox="0 0 420 220" aria-hidden="true">
+    <path d="M420,18 C365,36 318,44 260,64 C225,76 196,95 162,102 C142,106 118,98 92,110"
+          fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round" opacity="0.28"/>
+    <path d="M295,52 C276,34 256,22 232,16"
+          fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity="0.24"/>
+    <path d="M238,73 C218,96 202,118 182,134"
+          fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" opacity="0.2"/>
+    <g fill="currentColor" opacity="0.22">
+      <ellipse cx="222" cy="18" rx="22" ry="7" transform="rotate(-18 222 18)"/>
+      <ellipse cx="255" cy="28" rx="26" ry="8" transform="rotate(-10 255 28)"/>
+      <ellipse cx="164" cy="100" rx="28" ry="8" transform="rotate(-12 164 100)"/>
+      <ellipse cx="105" cy="108" rx="24" ry="7" transform="rotate(-8 105 108)"/>
+      <ellipse cx="182" cy="134" rx="22" ry="6" transform="rotate(14 182 134)"/>
+      <ellipse cx="322" cy="46" rx="30" ry="8" transform="rotate(-14 322 46)"/>
+    </g>
+    <!-- Subtle Cinnabar Plum Blossoms -->
+    <g class="plum-blossom">
+      <circle cx="152" cy="96" r="4.2"/>
+      <circle cx="162" cy="89" r="3.4"/>
+      <circle cx="230" cy="20" r="3.8"/>
+      <circle cx="189" cy="129" r="3.2"/>
+      <circle cx="96" cy="109" r="3.6"/>
+    </g>
+  </svg>
+
+  <!-- Antique Scroll Border Frame -->
+  <div class="scroll-frame">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand-cluster">
+        <h1 class="calligraphy-title" id="assistant-name">花花</h1>
+        <div class="cinnabar-seal" aria-label="花花之印">
+          <span>之</span><span>花</span>
+          <span>印</span><span>花</span>
+        </div>
+        <div class="brand-tagline">
+          <div class="tagline-main">云山灵枢 · 听剑候令</div>
+          <div class="tagline-sub">轻唤「<span id="wake-word-hint">花花</span>」即可御声控物</div>
+        </div>
+      </div>
+
+      <div class="status-seals">
+        <div class="seal-pill voice-pill" id="voice-pill">
+          <span class="pill-dot"></span>
+          <span id="status-label">静候唤名</span>
+        </div>
+        <div class="seal-pill mode-pill" id="mode-pill">白昼 · <span id="brightness-top">70</span>%</div>
+        <div class="seal-pill net-pill" id="net-pill">灵网通畅</div>
+      </div>
+    </header>
+
+    <!-- Main Content Area (Strictly Display-Only, NO Stock/Portfolio UI) -->
+    <main class="main-stage">
+      <!-- Left Hero: Giant Distance-Readable Clock + Traditional Shichen + Voice Sword-Qi Emblem -->
+      <section class="hero-column">
+        <div class="clock-block">
+          <div class="clock-row">
+            <span id="clock-hm" class="clock-hm">18:45</span>
+            <span id="clock-sec" class="clock-sec">00</span>
+          </div>
+          <div class="date-row">
+            <span id="date-text">2026年12月29日</span>
+            <span class="dot-sep">·</span>
+            <span id="weekday-text">星期二</span>
+            <span class="shichen-seal" id="shichen-text">酉时</span>
+          </div>
+        </div>
+
+        <div class="sword-emblem-card">
+          <div class="emblem-ring" id="emblem-ring">
+            <div class="emblem-inner">
+              <span class="emblem-char" id="emblem-char">静</span>
+            </div>
+          </div>
+          <div class="emblem-meta">
+            <div class="emblem-title" id="emblem-title">剑心澄明 · 静待唤名</div>
+            <div class="emblem-hints">天象 · 报时 · 灵枢家居 · 洞天雅乐 · 机身状态</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Info Cards: Weather, System Telemetry, Music & Smart Home (ZERO Stock Panels) -->
+      <section class="cards-column">
+        <!-- Card 1: Weather -->
+        <article class="ink-card weather-card">
+          <div class="card-head">
+            <span class="card-title">天象气候</span>
+            <span class="card-tag" id="weather-city">温哥华</span>
+          </div>
+          <div class="weather-body">
+            <div class="weather-temp-wrap">
+              <span class="weather-temp" id="weather-temp">--°</span>
+              <span class="weather-cond" id="weather-cond">探查中</span>
+            </div>
+            <div class="weather-details">
+              <div class="detail-item">高 / 低 <strong id="weather-hl">--° / --°</strong></div>
+              <div class="detail-item">湿度 <strong id="weather-hum">--%</strong> · 风速 <strong id="weather-wind">-- km/h</strong></div>
+              <div class="detail-sub" id="weather-updated">实时同步中</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 2: System Status (Battery / Temp / WiFi / Brightness) -->
+        <article class="ink-card system-card">
+          <div class="card-head">
+            <span class="card-title">机枢玉简</span>
+            <span class="card-tag" id="power-tag">常开插电</span>
+          </div>
+          <div class="system-grid">
+            <div class="metric-box">
+              <div class="metric-label">电量</div>
+              <div class="metric-value" id="sys-battery">--%</div>
+              <div class="metric-sub" id="sys-charge">插电守护</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">机温</div>
+              <div class="metric-value" id="sys-temp">--°C</div>
+              <div class="metric-sub" id="sys-uptime">运行中</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">无线灵网</div>
+              <div class="metric-value wifi-val" id="sys-wifi">--</div>
+              <div class="metric-sub" id="sys-wifi-sig">信号 --</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 3: Music & Smart Home Status -->
+        <article class="ink-card hub-card">
+          <div class="hub-split">
+            <div class="hub-pane">
+              <div class="card-head compact">
+                <span class="card-title">洞天雅乐</span>
+                <span class="mini-seal" id="music-badge">静</span>
+              </div>
+              <div class="hub-main-text" id="music-track">未奏乐</div>
+              <div class="hub-sub-text">呼「花花，放音乐」即奏古曲</div>
+            </div>
+            <div class="hub-divider"></div>
+            <div class="hub-pane">
+              <div class="card-head compact">
+                <span class="card-title">居家灵枢</span>
+                <span class="mini-seal" id="ha-badge">连</span>
+              </div>
+              <div class="hub-main-text" id="ha-summary">探查灯火中</div>
+              <div class="hub-sub-text" id="ha-last">呼「花花，打开客厅灯」控家居</div>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Bottom Subtitle Scroll Bar (Always Large & Distance-Readable) -->
+    <footer class="subtitle-scroll">
+      <div class="scroll-seal">传音</div>
+      <div class="subtitle-content">
+        <div class="subtitle-user" id="subtitle-user"></div>
+        <div class="subtitle-reply" id="subtitle-reply">云山静候，轻唤「花花」即可传令。</div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

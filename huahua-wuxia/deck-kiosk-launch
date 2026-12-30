@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MODE="${DECK_KIOSK:-native}"
+API_BASE="${DECK_API_BASE:-http://127.0.0.1:8930}"
+HUAHUA_URL="${HUAHUA_UI_URL:-http://127.0.0.1:8950/}"
+
+case "${MODE}" in
+  huahua)
+    for _ in $(seq 1 40); do
+      curl -sf "${HUAHUA_URL}api/state" >/dev/null 2>&1 && break
+      sleep 0.25
+    done
+    PROFILE="${HOME}/.local/share/deck-assistant/chromium-profile"
+    mkdir -p "${PROFILE}"
+    exec /usr/bin/chromium --kiosk --no-first-run --disable-session-crashed-bubble \
+      --user-data-dir="${PROFILE}" "${HUAHUA_URL}"
+    ;;
+  native)
+    for _ in $(seq 1 40); do
+      curl -sf "${API_BASE}/api/snapshot" >/dev/null 2>&1 && break
+      sleep 0.25
+    done
+    exec "${HOME}/.local/bin/deck-assistant-ui-native" --kiosk --api "${API_BASE}"
+    ;;
+  chromium)
+    for _ in $(seq 1 40); do
+      curl -sf "${API_BASE}/api/snapshot" >/dev/null 2>&1 && break
+      sleep 0.25
+    done
+    PROFILE="${HOME}/.local/share/deck-assistant/chromium-profile"
+    mkdir -p "${PROFILE}"
+    exec /usr/bin/chromium --kiosk --no-first-run --disable-session-crashed-bubble \
+      --user-data-dir="${PROFILE}" "${API_BASE}"
+    ;;
+  firefox)
+    for _ in $(seq 1 40); do
+      curl -sf "${API_BASE}/api/snapshot" >/dev/null 2>&1 && break
+      sleep 0.25
+    done
+    PROFILE="${HOME}/.local/share/deck-assistant/firefox-profile"
+    mkdir -p "${PROFILE}"
+    exec /usr/bin/firefox --no-remote --profile "${PROFILE}" --kiosk "${API_BASE}"
+    ;;
+  *)
+    echo "Unknown DECK_KIOSK=${MODE} (expected huahua|native|chromium|firefox)" >&2
+    exit 2
+    ;;
+esac
