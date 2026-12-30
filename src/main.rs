@@ -180,6 +180,7 @@ fn App() -> impl IntoView {
     let (clock, set_clock) = signal(format_clock());
     let (wake_samples, set_wake_samples) = signal(WakeSamplesResponse::default());
     let (wake_busy, set_wake_busy) = signal(false);
+    let (training_busy, set_training_busy) = signal(false);
 
     // Home view state
     let (domain_filter, set_domain_filter) = signal(DomainFilter::All);
@@ -427,6 +428,34 @@ fn App() -> impl IntoView {
         });
     };
 
+    let toggle_training_mode = move |_| {
+        if training_busy.get() {
+            return;
+        }
+        let current = snapshot.get().training;
+        if !current.available {
+            return;
+        }
+        let target = !current.enabled;
+        set_training_busy.set(true);
+        let base = api_base.get_value();
+        spawn_local(async move {
+            match api::toggle_training(&base, target).await {
+                Ok(resp) => {
+                    let msg = if resp.training.enabled {
+                        "Training Mode started"
+                    } else {
+                        "Training Mode stopped"
+                    };
+                    set_snapshot.set(resp.snapshot);
+                    show_toast(set_toast, msg.to_string());
+                }
+                Err(e) => show_toast(set_toast, format!("Training error: {e}")),
+            }
+            set_training_busy.set(false);
+        });
+    };
+
     let switch_session = move |target: &'static str| {
         let base = api_base.get_value();
         spawn_local(async move {
@@ -517,7 +546,15 @@ fn App() -> impl IntoView {
                             <div class="ambient-right-zone">
                                 <div class="ambient-stat-row">
                                     <span class="ambient-stat-label">"Assistant"</span>
-                                    <span class=state_class>{state_label}</span>
+                                    <div class="ambient-badges">
+                                        {move || snapshot.get().training.enabled.then(|| view! {
+                                            <span class="rec-pill">
+                                                <span class="rec-dot"></span>
+                                                "REC"
+                                            </span>
+                                        })}
+                                        <span class=state_class>{state_label}</span>
+                                    </div>
                                 </div>
 
                                 {move || match weather_entity() {
@@ -962,6 +999,52 @@ fn App() -> impl IntoView {
                                             on:click=move |_| record_sample("neg")
                                         >
                                             "Record Noise"
+                                        </button>
+                                    </div>
+                                    <div class="training-row">
+                                        <div class="training-head">
+                                            <div class="training-title-wrap">
+                                                <span class="training-title">"Training Mode"</span>
+                                                {move || {
+                                                    let t = snapshot.get().training;
+                                                    if !t.available {
+                                                        view! { <span class="pill-badge training-badge off">"Not configured"</span> }.into_any()
+                                                    } else if t.enabled {
+                                                        view! {
+                                                            <span class="rec-pill">
+                                                                <span class="rec-dot"></span>
+                                                                "REC"
+                                                            </span>
+                                                        }.into_any()
+                                                    } else {
+                                                        view! { <span class="pill-badge training-badge off">"OFF"</span> }.into_any()
+                                                    }
+                                                }}
+                                            </div>
+                                            <span class="training-meta">
+                                                {move || {
+                                                    let t = snapshot.get().training;
+                                                    format!("{} clips • {:.1} MB", t.clips_count, t.disk_mb)
+                                                }}
+                                            </span>
+                                        </div>
+                                        <button
+                                            class=move || {
+                                                let t = snapshot.get().training;
+                                                if t.enabled { "danger training-toggle-btn" } else { "on-state training-toggle-btn" }
+                                            }
+                                            disabled=move || !snapshot.get().training.available || training_busy.get()
+                                            on:click=toggle_training_mode
+                                        >
+                                            {move || {
+                                                if training_busy.get() {
+                                                    "Updating…"
+                                                } else if snapshot.get().training.enabled {
+                                                    "Stop Training"
+                                                } else {
+                                                    "Start Training"
+                                                }
+                                            }}
                                         </button>
                                     </div>
                                 </div>

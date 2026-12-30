@@ -10,8 +10,8 @@ use web_sys::{
 
 use crate::types::{
     DeleteTimerResponse, PromptResponse, SessionSwitchResponse, SmartHomeActionResponse,
-    SnapshotEnvelope, TimerResponse, UiSnapshot, WakeActionResponse, WakeRecordResponse,
-    WakeSamplesResponse, WsEvent,
+    SnapshotEnvelope, TimerResponse, TrainingToggleResponse, UiSnapshot, WakeActionResponse,
+    WakeRecordResponse, WakeSamplesResponse, WsEvent,
 };
 
 const API_BASE_KEY: &str = "deckApiBase";
@@ -248,6 +248,12 @@ pub async fn record_wake_sample(
         "distance_m": distance_m,
         "duration_secs": duration_secs,
     });
+    request_json("POST", &url, Some(&body)).await
+}
+
+pub async fn toggle_training(base: &str, enabled: bool) -> Result<TrainingToggleResponse, String> {
+    let url = full_url(base, "/api/training/toggle");
+    let body = json!({ "enabled": enabled });
     request_json("POST", &url, Some(&body)).await
 }
 

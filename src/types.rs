@@ -115,6 +115,16 @@ pub struct ConversationTurn {
     pub timestamp_unix: u64,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct TrainingStatus {
+    pub available: bool,
+    pub enabled: bool,
+    pub clips_count: usize,
+    pub disk_mb: f32,
+    pub inbox_dir: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiSnapshot {
@@ -134,6 +144,7 @@ pub struct UiSnapshot {
     pub ha_connected: bool,
     pub ha_url: Option<String>,
     pub media_ducked: bool,
+    pub training: TrainingStatus,
 }
 
 impl Default for UiSnapshot {
@@ -155,6 +166,7 @@ impl Default for UiSnapshot {
             ha_connected: false,
             ha_url: None,
             media_ducked: false,
+            training: TrainingStatus::default(),
         }
     }
 }
@@ -267,4 +279,11 @@ pub struct SessionSwitchResponse {
     pub dry_run: bool,
     pub steps: Vec<String>,
     pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct TrainingToggleResponse {
+    pub training: TrainingStatus,
+    pub snapshot: UiSnapshot,
 }
